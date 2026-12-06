@@ -1,50 +1,45 @@
+"""Compare two drivers' fastest laps from one F1 session, corner by corner.
+
+Example:
+    python main.py 2022 Monaco Q LEC SAI
+"""
+import argparse
+
+import pandas as pd
+
+from src.corner_map import find_braking_points
 from src.data_loader import load_session, get_fastest_lap
 from src.diagnostics import run_diagnostics
-from src.metrics import *
-from src.corner_map import slice_corner, find_braking_points
-import matplotlib.pyplot as plt
-import src.diagnostics
-
-pd.set_option('display.max_columns', None)
-pd.set_option('display.width', None)
-session = load_session(2020, "Bahrain", "R")
+from src.visualizations import plot_corner_speed, plot_delta, plot_throttle_brake
 
 
-# norris_df = get_fastest_lap(session, "NOR")
-# ricciardo_df = get_fastest_lap(session, "RIC")
-# nor_braking_zones = find_braking_points(norris_df)
-# ric_braking_zones = find_braking_points(ricciardo_df)
-#
-# diagnostic = run_diagnostics(norris_df, ricciardo_df, nor_braking_zones, ric_braking_zones)
-# print(diagnostic)
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("year", type=int, help="season, e.g. 2022")
+    parser.add_argument("gp", help="Grand Prix name or round number, e.g. Monaco")
+    parser.add_argument("session", help="session code: Q, R, FP1, FP2, FP3, S, ...")
+    parser.add_argument("driver1", help="three-letter driver code, e.g. LEC")
+    parser.add_argument("driver2", help="three-letter driver code, e.g. SAI")
+    parser.add_argument("--no-plots", action="store_true", help="print the corner table only")
+    args = parser.parse_args()
 
-driver1_name_code = "VER"
-driver2_name_code = "HAM"
-d1_df = get_fastest_lap(session, driver1_name_code)
-d2_df = get_fastest_lap(session, driver2_name_code)
-d1_braking_zones = find_braking_points(d1_df)
-d2_braking_zones = find_braking_points(d2_df)
+    session = load_session(args.year, args.gp, args.session)
+    d1_df = get_fastest_lap(session, args.driver1)
+    d2_df = get_fastest_lap(session, args.driver2)
 
-driver1_name = d1_df["Driver"].iloc[0] if "Driver" in d1_df.columns else driver1_name_code
-driver2_name = d2_df["Driver"].iloc[0] if "Driver" in d2_df.columns else driver2_name_code
+    diagnostic = run_diagnostics(d1_df, d2_df, find_braking_points(d1_df), find_braking_points(d2_df))
 
-diagnostic = run_diagnostics(d1_df, d2_df, d1_braking_zones, d2_braking_zones)
-print(diagnostic)
+    pd.set_option("display.max_columns", None)
+    pd.set_option("display.width", None)
+    pd.set_option("display.float_format", "{:.1f}".format)
+    print(f"D1 = {args.driver1}, D2 = {args.driver2}. Positive deltas mean D1 has the higher value.")
+    print(diagnostic)
 
-plt.figure(figsize = (12, 6))
+    if not args.no_plots:
+        plot_corner_speed(d1_df, d2_df, args.driver1, args.driver2)
+        plot_delta(d1_df, d2_df, args.driver1, args.driver2)
+        plot_throttle_brake(d1_df, d2_df, args.driver1, args.driver2)
 
-# plt.plot(norris_df['Distance'], norris_df['Throttle'], label = "Norris Throttle")
-# plt.plot(ricciardo_df['Distance'], ricciardo_df['Throttle'], label = "Ricciardo Throtle")
-# plt.plot(norris_df['Distance'], norris_df['Brake'].astype(int) * 300, label = 'Norris Brake (scaled)')
-# plt.plot(ricciardo_df['Distance'], ricciardo_df['Brake'].astype(int) * 300, label = 'Ricciardo Brake (scaled)', linestyle = '--')
-# plt.plot(norris_df['Distance'], norris_df['Throttle'], label = "Norris Throttle")
 
-plt.plot(d1_df['Distance'], d1_df['Throttle'], label = f"{driver1_name} Throttle")
-plt.plot(d2_df['Distance'], d2_df['Throttle'], label = f"{driver2_name} Throttle")
-plt.plot(d1_df['Distance'], d1_df['Brake'].astype(int) * 300, label = f'{driver1_name} Brake (scaled)')
-plt.plot(d2_df['Distance'], d2_df['Brake'].astype(int) * 300, label = f'{driver2_name} Brake (scaled)', linestyle = '--')
-
-plt.legend()
-plt.grid(True)
-plt.tight_layout()
-plt.show()
+if __name__ == "__main__":
+    main()
