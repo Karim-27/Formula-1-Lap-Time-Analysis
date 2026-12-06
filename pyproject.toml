@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "f1-analysis"
+version = "1.0.0"
+description = "Corner-by-corner comparison of two Formula 1 drivers' laps from FastF1 telemetry"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["fastf1>=3.10,<4", "pandas>=2.0", "numpy>=1.24", "matplotlib>=3.7"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5", "jupyterlab>=4", "nbconvert>=7"]
+
+[tool.setuptools]
+packages = ["f1_analysis"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

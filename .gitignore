@@ -178,3 +178,4 @@ cython_debug/
 
 # FastF1 data cache
 cache/
+out/

@@ -1,67 +1,95 @@
 # Formula 1 Lap Time Analysis
 
-Where does the gap between two F1 drivers come from? This project pulls real car telemetry with the
-[FastF1](https://docs.fastf1.dev/) library, finds every braking zone on each driver's fastest lap, and
-compares the two drivers corner by corner.
+[![tests](https://github.com/Karim-27/Formula-1-Lap-Time-Analysis/actions/workflows/tests.yml/badge.svg)](https://github.com/Karim-27/Formula-1-Lap-Time-Analysis/actions/workflows/tests.yml)
 
-The main write-up is [`analysis.ipynb`](analysis.ipynb). It is a case study of Ferrari teammates Charles Leclerc
-and Carlos Sainz in Monaco 2022 qualifying. Same car, same track and same session, so the differences point
-to driving technique.
+**Where on the lap does one driver beat another?** This project takes real car telemetry from
+[FastF1](https://docs.fastf1.dev/), finds every braking zone on two drivers' fastest laps, matches the corners
+by their position on track, and splits the lap-time gap into the time won or lost in each corner.
 
-## What it measures
+![Speed traces and the running gap, Leclerc vs Sainz, Monaco 2022 qualifying](docs/speed_and_gap.png)
 
-For each braking zone (roughly, each corner) it computes:
+## Example: Leclerc vs Sainz, Monaco 2022 qualifying
 
-| Metric | Meaning |
+```
+$ python -m f1_analysis 2022 Monaco Q LEC SAI --no-plots
+
+LEC was 0.225 s faster than SAI over the lap.
+  T4: LEC gained 0.197 s (min speed 144 vs 138 km/h)
+  T15: LEC gained 0.149 s (min speed 125 vs 122 km/h)
+  T8: LEC gained 0.133 s (min speed 83 vs 83 km/h)
+```
+
+Same car, same track, same session, so the gap points to driving technique. The full write-up is in
+[`analysis.ipynb`](analysis.ipynb). One finding: at T4, Leclerc holds about 70–75% throttle in the lead-up
+where Sainz holds about 40%. He arrives about 15 km/h faster, brakes later, and still carries more speed
+through the corner.
+
+| Time won and lost, corner by corner | Zoom on T4 |
 |---|---|
-| Braking point | Distance into the lap where the driver first touches the brake |
-| Braking distance | Length of the braking zone, in metres |
-| Minimum speed | Slowest speed through the corner |
-| Throttle pickup | Where the driver gets back on the power after braking |
+| ![](docs/time_by_corner.png) | ![](docs/corner_zoom.png) |
 
-Throttle pickup uses a hysteresis detector (the throttle must rise above 50% and stay above 20%) on a smoothed
-trace. Noisy traces fall back to three simpler methods. It also plots:
+## How it works
 
-- full-lap speed traces
-- the speed difference between the drivers along the lap (one trace interpolated onto the other's distance axis)
-- throttle and brake overlays
-- a close-up of the corner where the drivers differ most
+1. **Braking zones.** Each continuous run of brake application of at least 2 samples is a zone, roughly one
+   per corner. Single-sample taps are ignored.
+2. **Matching corners by position.** Zones are paired by their position as a fraction of the lap, within
+   1.5% (about 50 m at Monaco). Pairing by order would fail: one stray brake tap would misalign every corner
+   after it. Unmatched zones are dropped, and a test covers this case.
+3. **Running time gap.** Lap B's time is interpolated onto lap A's distance axis. Car samples arrive about
+   every 240 ms, so neither lap has a sample exactly on the start or finish line. Both laps are pinned to
+   the timing line using the official lap times, so the gap finishes exactly on the official difference
+   (0.225 s here).
+4. **Per-corner metrics.** For each corner: braking point, braking distance, minimum speed, throttle pickup
+   (first point after the apex with ≥ 20% throttle for two samples in a row), and time gained. Time gained
+   is the change in the gap from this corner's braking point to the next one. That segment includes the exit
+   and the straight after it, which is where a better exit pays off. All segments plus the run to the first
+   corner add up to the lap time gap.
+5. **Corner names** (T1, T4, ...) come from FastF1's circuit data.
 
-## How to run it
-
-Python 3.10 or newer.
+## Usage
 
 ```bash
-pip install -r requirements.txt
+pip install -e ".[dev]"     # Python 3.10+
 
-# Command line: corner table plus three plots for any session FastF1 has
-python main.py 2022 Monaco Q LEC SAI
-python main.py 2023 Silverstone Q VER PER --no-plots
-
-# Notebook: the full Monaco 2022 case study
-jupyter lab analysis.ipynb
+python -m f1_analysis 2022 Monaco Q LEC SAI                  # table, summary and plots
+python -m f1_analysis 2023 Silverstone Q VER PER --save out  # also writes corners.csv + PNGs
+jupyter lab analysis.ipynb                                   # the full case study
+pytest                                                       # tests, no network needed
 ```
 
-The first run downloads the session from the F1 timing feed. Later runs read from the local `cache/` folder.
+As a library:
 
-## Project layout
+```python
+from f1_analysis import load_session, fastest_lap_telemetry, compare_laps
+
+session = load_session(2022, "Monaco", "Q")
+lec, sai = fastest_lap_telemetry(session, "LEC"), fastest_lap_telemetry(session, "SAI")
+cmp = compare_laps(lec, sai, "LEC", "SAI", circuit_corners=session.get_circuit_info().corners)
+cmp.corners    # one row per corner (DataFrame)
+cmp.gap        # running gap along the lap
+print(cmp.summary())
+```
+
+The first run downloads the session. Later runs read it from `cache/`.
+
+## Layout
 
 ```
-main.py                 command-line comparison of two drivers
-analysis.ipynb           Monaco 2022 case study (Leclerc vs Sainz)
-src/data_loader.py      load a session, get a driver's fastest-lap telemetry
-src/corner_map.py       detect braking zones, slice out one corner
-src/metrics.py          the four per-corner metrics
-src/diagnostics.py      build the per-corner comparison table for two drivers
-src/visualizations.py   speed, speed-difference and throttle/brake plots
+f1_analysis/
+  telemetry.py   load a session; fastest-lap telemetry with elapsed seconds and official lap time
+  corners.py     braking zones, position-based matching, per-corner metrics, corner names
+  compare.py     running time gap pinned to official timing; per-corner comparison table
+  plots.py       figures (each returns a matplotlib Figure)
+  __main__.py    command line
+tests/           pytest on synthetic laps with known answers
+analysis.ipynb   Monaco 2022 case study
 ```
 
 ## Limitations
 
-- **Sampling rate.** FastF1 car data comes in about every 240 ms (~4 Hz), which is 5 to 20 m of track
-  depending on speed. Differences smaller than that are noise.
-- **The brake signal is on/off,** not pressure. Light trail-braking and full braking look the same.
-- **Corners are matched by zone number,** not by track position. If one driver has an extra braking event,
-  the zones after it are misaligned. GPS-based matching would fix this.
-- **One lap per driver.** A single qualifying lap can be unusual. Averaging over several sessions would give
-  a steadier picture of each driver's style.
+- **Sampling rate.** Car data comes in about every 240 ms (~4 Hz), which is 5–20 m of track depending on speed.
+  Braking-point differences smaller than that are noise, and per-corner time splits are good to roughly
+  ±0.05 s. The full-lap gap is exact.
+- **The brake signal is on/off,** not pressure. Trail-braking and full braking look the same.
+- **One lap per driver.** A single qualifying lap can be unusual. Averaging across sessions would show
+  stable driving-style differences.
