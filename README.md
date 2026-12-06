@@ -4,7 +4,7 @@ Where does the gap between two F1 drivers come from? This project pulls real car
 [FastF1](https://docs.fastf1.dev/) library, finds every braking zone on each driver's fastest lap, and
 compares the two drivers corner by corner.
 
-The main write-up is [`BIGProj.ipynb`](BIGProj.ipynb). It is a case study of Ferrari teammates Charles Leclerc
+The main write-up is [`analysis.ipynb`](analysis.ipynb). It is a case study of Ferrari teammates Charles Leclerc
 and Carlos Sainz in Monaco 2022 qualifying. Same car, same track and same session, so the differences point
 to driving technique.
 
@@ -39,7 +39,7 @@ python main.py 2022 Monaco Q LEC SAI
 python main.py 2023 Silverstone Q VER PER --no-plots
 
 # Notebook: the full Monaco 2022 case study
-jupyter lab BIGProj.ipynb
+jupyter lab analysis.ipynb
 ```
 
 The first run downloads the session from the F1 timing feed. Later runs read from the local `cache/` folder.
@@ -48,7 +48,7 @@ The first run downloads the session from the F1 timing feed. Later runs read fro
 
 ```
 main.py                 command-line comparison of two drivers
-BIGProj.ipynb           Monaco 2022 case study (Leclerc vs Sainz)
+analysis.ipynb           Monaco 2022 case study (Leclerc vs Sainz)
 src/data_loader.py      load a session, get a driver's fastest-lap telemetry
 src/corner_map.py       detect braking zones, slice out one corner
 src/metrics.py          the four per-corner metrics
